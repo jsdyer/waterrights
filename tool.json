@@ -1,16 +1,29 @@
 {
-  "id": "coolcode-tool-template",
-  "title": "CoolCode Tool Starter",
-  "description": "A browser-only example that trims lines and removes exact duplicates.",
-  "category": "security",
-  "tags": ["text", "lines", "duplicates"],
-  "icon": "scan-search",
-  "url": "/coolcode-tool-template/",
-  "source": "https://github.com/jsdyer/coolcode-tool-template",
+  "id": "waterrights",
+  "title": "Water Rights",
+  "description": "Search Ontario water-taking permit holders, municipalities and sources, then compare daily permit limits with separately reported annual withdrawals.",
+  "category": "explorers",
+  "tags": [
+    "Ontario",
+    "water",
+    "permits",
+    "municipalities",
+    "environment"
+  ],
+  "icon": "map-pin",
+  "url": "/waterrights/",
+  "source": "https://github.com/jsdyer/waterrights",
   "hosting": "project",
   "access": "browser",
   "data_info": {
-    "mode": "local",
-    "detail": "The browser reads the text you paste and compares its lines."
-  }
+    "mode": "snapshot",
+    "detail": "Ontario permit-source limits and separately reported annual water takings are captured from provincial workbooks under the Open Government Licence \u2013 Ontario.",
+    "cadence": "Monthly"
+  },
+  "use_cases": [
+    {
+      "title": "How Ontario permit limits and annual water takings match",
+      "path": "ontario-permit-and-use/"
+    }
+  ]
 }

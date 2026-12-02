@@ -1,7 +1,45 @@
-// Keep transformations separate from the DOM so they can be tested directly.
-export function cleanLines(text) {
-  if (typeof text !== 'string') throw new TypeError('Expected text');
-  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
-  const unique = [...new Set(lines)];
-  return { text: unique.join('\n'), count: unique.length, removed: lines.length - unique.length };
+export const statusLabels = {
+  matched: 'Matched for the full reporting year',
+  'no-report': 'No matched annual report for this row',
+  'no-permit-source': 'Permit and source ID absent from the register',
+  'source-name-differs': 'The published source names differ',
+  'term-unknown': 'Permit dates cannot establish the full year',
+  'outside-term': 'Report year outside the recorded permit term',
+  'partial-year': 'Permit term covers only part of the reporting year',
+  'ambiguous-source': 'Ambiguous permit and source ID'
+};
+export const normal=s=>String(s??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+export const litres=n=>typeof n==='number'?new Intl.NumberFormat('en-CA',{maximumFractionDigits:6}).format(n):n==='NR'?'Not reported (NR)':n==='NA'?'Not available (NA)':'Unreported';
+const unpack=(fields,row)=>Object.fromEntries(fields.map((f,i)=>[f,row[i]]));
+export function decodeRows(catalogue,rows) {
+  return rows.map(([p,reports])=>({permit:p&&unpack(catalogue.permitFields,p),reports:reports.map(r=>unpack(catalogue.reportFields,r))}));
+}
+export function selectShards(shards,place) {
+  if (place==='*')return shards;
+  const name=normal(place);
+  // Collector normalizes and sorts by Unicode code points. Ontario place labels may have accents.
+  const cmp=(a,b)=>{const x=Array.from(a),y=Array.from(b);for(let i=0;i<Math.min(x.length,y.length);i++){if(x[i]!==y[i])return x[i].codePointAt(0)-y[i].codePointAt(0);}return x.length-y.length;};
+  return shards.filter(([,a,b])=>cmp(a,name)<=0 && cmp(name,b)<=0);
+}
+export function search(items, filters) {
+  const q=normal(filters.query), result=[];
+  for(const item of items) {
+    const {permit:p,reports}=item;
+    if(filters.municipality!=='*' && normal(p?.municipality)!==normal(filters.municipality))continue;
+    const match=reports.find(r=>r.year===filters.year);
+    if(filters.view==='permits'&&!p || filters.view==='reports'&&!match)continue;
+    const row=filters.view==='reports'?match:p;
+    if(filters.purpose && row.category!==filters.purpose)continue;
+    const status=match?.status||'no-report';
+    if(filters.status==='matched' && status!=='matched' || filters.status==='unmatched' && status==='matched')continue;
+    if(q && !normal([row.number,row.sid,row.source,row.category,row.purpose,row.water,p?.holder,p?.municipality].join(' ')).includes(q))continue;
+    result.push({row,permit:p,report:match,status,history:reports});
+  }
+  return result;
+}
+export function csv(results,year) {
+  const labels=['Permit number','Source ID','Source name','Permit register municipality','Permit holder','Purpose category','Specific purpose','Maximum litres/day','Year','Reported source litres/year','Match status'];
+  const safe=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+  const rows=results.map(({row,permit:p,report:r,status})=>[row.number,row.sid,row.source,p?.municipality,p?.holder,row.category,row.purpose,p?.limit,year,r?.amount,statusLabels[status]]);
+  return [labels,...rows].map(r=>r.map(safe).join(',')).join('\r\n');
 }

@@ -1,74 +1,82 @@
-"""Exercise the built starter at a project subpath in Chromium."""
+"""Exercise the real saved Ontario source records at a Pages project path."""
+import csv
+import gzip
+import io
+import json
+import os
+import tempfile
+import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import shutil
-import tempfile
-import sys
-import threading
-from playwright.sync_api import sync_playwright
+from shutil import copytree
+from playwright.sync_api import sync_playwright,expect
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-from build import build
-
-
-class QuietHandler(SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
+ROOT=Path(__file__).resolve().parents[1]
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
 
 def main():
-    screenshots = ROOT / "browser-checks"
-    screenshots.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory() as temporary:
-        shutil.copytree(ROOT / "dist", Path(temporary) / "example-tool")
-        example = Path(temporary) / "preset-fixture"
-        example.mkdir()
-        shutil.copytree(ROOT / "web", example / "web")
-        shutil.copytree(ROOT / "examples/common-pages", example / "common-pages")
-        for name in ("tool.json", "README.md"):
-            shutil.copyfile(ROOT / name, example / name)
-        build(example)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=temporary))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    dist=ROOT/"dist"
+    index=json.loads((dist/"data/index.json").read_text())
+    e=index["editions"][0]
+    folder=dist/"data"/e["id"]
+    with gzip.open(folder/"catalogue.json.gz","rt") as f:manifest=json.load(f)
+    with tempfile.TemporaryDirectory() as temp:
+        copytree(dist,Path(temp)/"example")
+        server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=temp))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        base=f"http://127.0.0.1:{server.server_port}/example/"
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch()
-                page = browser.new_page(viewport={"width": 1280, "height": 1000})
-                errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").input_value() == "Halifax\nLangley\nHalifax\nVancouver"
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert "1 duplicate removed" in page.locator("#status").inner_text()
-                page.locator("#input").fill('<img src=x onerror="alert(1)">\n<img src=x onerror="alert(1)">')
-                assert page.locator("#output").input_value() == '<img src=x onerror="alert(1)">'
-                assert page.locator("img").count() == 0
-                page.locator("#clear").click()
-                assert page.locator("#output").input_value() == ""
-                assert "Paste one item per line" in page.locator("#status").inner_text()
-                page.locator("#sample").click()
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                page.screenshot(path=str(screenshots / "desktop.png"), full_page=True)
-                page.set_viewport_size({"width": 390, "height": 844})
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").bounding_box()["y"] < 844
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-                page.screenshot(path=str(screenshots / "mobile.png"), full_page=True)
-                page.goto(f"http://127.0.0.1:{server.server_port}/preset-fixture/dist/remove-duplicate-cities/")
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                page.locator("#input").fill("Surrey\nSurrey\nOttawa")
-                assert page.locator("#output").input_value() == "Surrey\nOttawa"
-                page.get_by_role("button", name="Restore example").click()
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                assert not errors, errors
-                browser.close()
-            print("Browser checks passed: project subpath, sample, clear, safe text and mobile layout")
-        finally:
-            server.shutdown()
-
-
-if __name__ == "__main__":
-    main()
+                b=p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+                page=b.new_page(viewport={"width":375,"height":880})
+                errors=[];parts=[]
+                page.on("pageerror",lambda e:errors.append(str(e)))
+                page.on("request",lambda r:parts.append(r.url) if "part-" in r.url else None)
+                page.goto(base)
+                expect(page.locator(".record").first).to_be_visible()
+                assert 0<len(parts)<len(manifest["shards"])
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                page.locator("#detail").get_by_role("button",name="Keep this source for comparison").click()
+                page.locator(".record").nth(1).click()
+                expect(page.locator("#detail .pair")).to_have_count(2)
+                page.locator("#query").fill("3180-AYRSL2")
+                page.locator("#view").select_option("permits")
+                page.locator("#year").select_option("2022")
+                page.locator("#search").click()
+                expect(page.locator("#rows .record")).to_have_count(1)
+                expect(page.locator("#detail h3")).to_have_text("Speed River")
+                with page.expect_download() as e_download:page.locator("#download").click()
+                rows=list(csv.DictReader(io.StringIO(Path(e_download.value.path()).read_text())))
+                assert len(rows)==1 and rows[0]["Permit number"]=="3180-AYRSL2"
+                share=page.locator("#share").get_attribute("href")
+                page.goto(base+share[2:])
+                expect(page.locator("#detail h3")).to_have_text("Speed River")
+                expect(page.locator("#municipality")).to_have_value("Guelph")
+                assert page.locator("#year option").all_text_contents()==list(map(str,manifest["years"]))
+                page.goto(base+"?municipality=-&view=reports&year=2022&q=87-P-1063")
+                expect(page.locator("#rows .record").first).to_be_visible()
+                expect(page.locator("#detail")).to_contain_text("No matched permit limit")
+                expect(page.locator("#detail")).to_contain_text("Canard River")
+                page.locator("#query").fill("<script>bad()</script>");page.locator("#all").click()
+                expect(page.locator("#total")).to_contain_text("0 annual source reports",timeout=30000)
+                page.goto(base)
+                expect(page.locator("#rows .record").first).to_be_visible()
+                pics=ROOT/"browser-checks";pics.mkdir(exist_ok=True)
+                page.screenshot(path=str(pics/"mobile.png"))
+                page.set_viewport_size({"width":1280,"height":900})
+                page.screenshot(path=str(pics/"desktop.png"))
+                with b.new_context(java_script_enabled=False,viewport={"width":360,"height":800}) as ctx:
+                    guide=ctx.new_page()
+                    guide.goto(base+"ontario-permit-and-use/")
+                    expect(guide.locator("body")).to_contain_text("Canard River")
+                    expect(guide.locator("body")).to_contain_text("Speed River")
+                    expect(guide.locator("body")).to_contain_text(e["capturedAt"][:10])
+                    assert guide.locator('link[rel=canonical]').get_attribute("href")=="https://coolcode.ca/waterrights/ontario-permit-and-use/"
+                    assert guide.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                assert not errors,errors
+                b.close()
+            print("Browser verified municipal loading, record comparison, search, filters, unmatched report, CSV, bookmark, mobile and no-script study.")
+        finally:server.shutdown()
+if __name__=="__main__":main()

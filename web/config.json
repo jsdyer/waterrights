@@ -1,0 +1,7 @@
+{
+  "reportYears":"all",
+  "defaultMunicipality":"Guelph",
+  "defaultPurpose":"",
+  "rowsPerShard":2300,
+  "retainedEditions":3
+}
