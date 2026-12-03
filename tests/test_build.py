@@ -35,6 +35,25 @@ class BuildTests(unittest.TestCase):
         self.assertFalse((self.root / "dist/private.txt").exists())
         self.assertTrue((self.root / "dist/.nojekyll").exists())
 
+    def test_dataset_descriptions_follow_the_published_workbooks(self):
+        build(self.root)
+        page = (self.root / "dist/index.html").read_text()
+        graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page)[1])["@graph"]
+        sources = json.loads((self.root / "web/data/index.json").read_text())["editions"][0]["sources"]
+        self.assertEqual(graph[0]["about"], [{"@id": s["url"]} for s in sources])
+        self.assertEqual(len(graph) - 1, len(sources))
+        for node, source in zip(graph[1:], sources):
+            self.assertEqual(node["alternateName"], source["file"])
+            self.assertEqual(node["distribution"]["contentUrl"], source["url"])
+            self.assertTrue(node["url"].endswith("/" + source["package"]))
+            if source["year"] is None:
+                self.assertIn("maximum litres allowed per day", node["description"])
+                self.assertNotIn("temporalCoverage", node)
+            else:
+                self.assertIn(str(source["year"]), node["description"])
+                self.assertIn("litres per year", node["description"])
+                self.assertEqual(node["temporalCoverage"], str(source["year"]))
+
     def test_reporting_is_scoped_to_initialized_coolcode_tools(self):
         for owner, slug, enabled in [
             ("jsdyer", "coolcode-tool-template", False),

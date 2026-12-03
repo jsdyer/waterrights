@@ -93,6 +93,29 @@ def render_page(page, tool, asset_prefix, datasets=()):
     return add_search_metadata(page, tool, category="ReferenceApplication", datasets=datasets)
 
 
+def workbook_dataset(source):
+    year = source["year"]
+    if year is None:
+        name = "Ontario Permit to Take Water register"
+        description = ("Ontario lists active and inactive permits by water source, holder and municipality. "
+                       "The register gives the maximum litres allowed per day and permitted days per year. "
+                       "Actual withdrawals are reported separately.")
+    else:
+        name = f"Ontario annual water taking in {year}"
+        description = (f"Permit holders report the volume of water taken from each Ontario source in {year}, "
+                       "in litres per year. The workbook excludes e-Permits. A missing report does not establish zero use.")
+    return {
+        "@type": "Dataset", "@id": source["url"], "name": name,
+        "alternateName": source["file"], "description": description,
+        "url": "https://data.ontario.ca/dataset/" + source["package"],
+        "creator": {"@type": "Organization", "name": "Government of Ontario"},
+        "license": "https://www.ontario.ca/page/open-government-licence-ontario",
+        "distribution": {"@type": "DataDownload", "contentUrl": source["url"],
+                         "encodingFormat": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+        **({"temporalCoverage": str(year)} if year is not None else {}),
+    }
+
+
 def build(root=ROOT):
     tool = metadata(root)
     output = root / "dist"
@@ -113,11 +136,7 @@ def build(root=ROOT):
             raise ValueError("Add the common-use-links marker to the main page")
         page = page.replace(marker, f'<nav aria-label="Common uses">{links}</nav>' if common else "")
         edition=json.loads((stage / "data/index.json").read_text())["editions"][0]
-        datasets=[{"@type":"Dataset","@id":s["url"],"name":s["file"],
-                   "creator":{"@type":"Organization","name":"Government of Ontario"},
-                   "license":"https://www.ontario.ca/page/open-government-licence-ontario",
-                   "distribution":{"@type":"DataDownload","contentUrl":s["url"]},
-                   **({"temporalCoverage":str(s["year"])} if s["year"] else {})} for s in edition["sources"]]
+        datasets = [workbook_dataset(source) for source in edition["sources"]]
         index.write_text(render_page(page, tool, "./", datasets), encoding="utf-8")
         for entry in common:
             directory = stage / entry["slug"]
