@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from refresh import PERMITS,ANNUAL,API,combine,date_field,amount,refresh,permit,report
+from refresh import PERMITS,ANNUAL,API,combine,date_field,amount,refresh,permit,report,grid_values,location_flags
 
 
 def sample_permit():
@@ -38,6 +38,18 @@ class Match(unittest.TestCase):
             items,counts=combine(pp,rr)
             self.assertEqual(counts[2022]["ambiguous-source"],len(rr))
             self.assertTrue(all(x[0] is None for x in items[len(pp):]))
+
+    def test_grid_disagreement_flags_only_and_never_exports_coordinates(self):
+        p=sample_permit()
+        p["_grid"]=grid_values({"UTMZone":17,"Easting":500000,"Northing":4800000})
+        r=sample_report()
+        for easting,expected in [('500000.0',None),('500003','different'),('','unavailable'),('NA','unavailable')]:
+            r["_grid"]=grid_values({"UTM Zone":17,"Easting":easting,"Northing":4800000})
+            items,counts=combine([p],[r])
+            self.assertEqual(counts[2022]["matched"],1)
+            self.assertEqual(location_flags(items),{'["P1","1",2022]':expected} if expected else {})
+        self.assertNotIn("500000",json.dumps(location_flags(items)))
+        self.assertEqual(location_flags(combine([], [r])[0]),{})
 
     def test_dates_and_missing_codes(self):
         self.assertEqual(date_field(44927),"2023-01-01")

@@ -55,6 +55,22 @@ def main():
                 expect(page.locator("#detail h3")).to_have_text("Speed River")
                 expect(page.locator("#municipality")).to_have_value("Guelph")
                 assert page.locator("#year option").all_text_contents()==list(map(str,manifest["years"]))
+                # These differences are specific to this edition. A publisher correction
+                # in a newer workbook should not break the next refresh.
+                if e["id"]=="4601119de3a45fe7f3f7":
+                    page.goto(base+"?municipality=Puslinch&view=reports&year=2019&q=6415-9GGPQE")
+                    expect(page.locator("#detail")).to_contain_text("Permit register · Water Supply · Municipal")
+                    expect(page.locator("#detail")).to_contain_text("2019 annual report · Industrial · Other - Industrial")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    with page.expect_download() as dl:page.locator("#download").click()
+                    row=next(csv.DictReader(io.StringIO(Path(dl.value.path()).read_text())))
+                    assert row['Classifications differ']=='Yes' and row['Permit category']=='Water Supply'
+                    assert row['Annual report category']=='Industrial' and row['Reported source litres/year']=='0'
+                    if 'locationFlags' in manifest:
+                        page.goto(base+"?municipality=Erin&view=reports&year=2022&q=2844-C82QEK")
+                        expect(page.locator("#detail")).to_contain_text("The published coordinates differ")
+                        expect(page.locator("#rows .record").first).to_contain_text("Coordinates differ")
+                        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 page.goto(base+"?municipality=-&view=reports&year=2022&q=87-P-1063")
                 expect(page.locator("#rows .record").first).to_be_visible()
                 expect(page.locator("#detail")).to_contain_text("No matched permit limit")

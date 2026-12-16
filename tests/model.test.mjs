@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeRows,selectShards,search,litres,csv} from '../web/model.mjs';
+import {decodeRows,selectShards,search,litres,csv,classificationsDiffer} from '../web/model.mjs';
 const catalogue={permitFields:['number','sid','source','holder','municipality','category','purpose','limit'],reportFields:['year','number','sid','source','category','purpose','water','amount','status']};
 const data=decodeRows(catalogue,[[['P1','1','River','Club','Guelph','Commercial','Golf',900],[[2022,'P1','1','River','Commercial','Golf','Surface',0,'matched']]],[null,[[2022,'P7','2','Pond','Commercial','Golf','Surface','NR','partial-year']]]]);
 const filter={view:'reports',purpose:'',municipality:'*',query:'',status:'',year:2022};
@@ -20,4 +20,33 @@ test('quantity and CSV distinguish NR, missing and zero and shield formula-leadi
 test('a municipality only fetches relevant shards on both boundaries',()=>{
   const ranges=[['1','','guelph',2],['2','guelph','ottawa',4],['3','regina','toronto',2]];
   assert.equal(selectShards(ranges,'Guelph').length,2);assert.equal(selectShards(ranges,'*').length,3);assert.equal(selectShards(ranges,'').length,1);
+});
+
+test('paired classifications remain distinct in both views and the export',()=>{
+  const permit={number:'111',sid:'1',source:'Well',category:'Water Supply',purpose:'Municipal',water:'Ground Water'};
+  const report={...permit,year:2022,category:'Industrial',purpose:'Other',amount:0,status:'matched'};
+  assert.equal(classificationsDiffer(permit,report),true);
+  assert.equal(classificationsDiffer(permit,{...permit,water:'GROUND  WATER'}),false);
+  assert.equal(classificationsDiffer(permit,{...permit,water:'Surface Water'}),true);
+  assert.equal(classificationsDiffer(permit,null),false);
+  assert.equal(classificationsDiffer(null,report),false);
+  for(const view of ['permits','reports']){
+    const rows=search([{permit,reports:[report]}],{...filter,view});
+    assert.equal(rows[0].status,'matched');
+    assert.equal(rows[0].row.category,view==='permits'?'Water Supply':'Industrial');
+    assert.ok(csv(rows,2022).endsWith('"Water Supply","Municipal","Ground Water","Industrial","Other","Ground Water","Yes","Not checked"'));
+  }
+  assert.ok(csv(search(data,filter),2022).endsWith('""'));
+});
+
+test('coordinate notes stay with the same source and year and leave old editions unchecked',()=>{
+  const flags={'["P1","1",2022]':'different'};
+  const pairs=[[['P1','1','River','Club','Guelph','Commercial','Golf',900],[
+    [2022,'P1','1','River','Commercial','Golf','Surface',0,'matched'],
+    [2020,'P1','1','River','Commercial','Golf','Surface',25,'matched']]]];
+  const checked=decodeRows({...catalogue,locationFlags:flags},pairs);
+  assert.equal(checked[0].reports[0].locationCheck,'different');
+  assert.equal(checked[0].reports[1].locationCheck,'same');
+  assert.equal(decodeRows(catalogue,pairs)[0].reports[0].locationCheck,undefined);
+  assert.ok(csv(search(checked,filter),2022).endsWith('"Coordinates differ"'));
 });

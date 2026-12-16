@@ -12,7 +12,15 @@ export const normal=s=>String(s??'').normalize('NFKC').trim().toLowerCase().repl
 export const litres=n=>typeof n==='number'?new Intl.NumberFormat('en-CA',{maximumFractionDigits:6}).format(n):n==='NR'?'Not reported (NR)':n==='NA'?'Not available (NA)':'Unreported';
 const unpack=(fields,row)=>Object.fromEntries(fields.map((f,i)=>[f,row[i]]));
 export function decodeRows(catalogue,rows) {
-  return rows.map(([p,reports])=>({permit:p&&unpack(catalogue.permitFields,p),reports:reports.map(r=>unpack(catalogue.reportFields,r))}));
+  const parse=values=>{
+    const r=unpack(catalogue.reportFields,values);
+    if(r.status==='matched' && catalogue.locationFlags){
+      const key=JSON.stringify([r.number,r.sid,r.year]);
+      r.locationCheck=catalogue.locationFlags[key]??'same';
+    }
+    return r;
+  };
+  return rows.map(([p,reports])=>({permit:p&&unpack(catalogue.permitFields,p),reports:reports.map(parse)}));
 }
 export function selectShards(shards,place) {
   if (place==='*')return shards;
@@ -37,9 +45,18 @@ export function search(items, filters) {
   }
   return result;
 }
+export function classificationsDiffer(permit,report) {
+  return Boolean(permit && report && ['category','purpose','water'].some(k=>normal(permit[k])!==normal(report[k])));
+}
+export const locationLabels={
+  different:'Coordinates differ',unavailable:'Coordinates unavailable',same:'Identical coordinate values'
+};
 export function csv(results,year) {
-  const labels=['Permit number','Source ID','Source name','Permit register municipality','Permit holder','Purpose category','Specific purpose','Maximum litres/day','Year','Reported source litres/year','Match status'];
+  const labels=['Permit number','Source ID','Source name','Permit register municipality','Permit holder','Purpose category','Specific purpose','Maximum litres/day','Year','Reported source litres/year','Match status',
+    'Selected view','Permit category','Permit purpose','Permit water type','Annual report category','Annual report purpose','Annual report water type','Classifications differ','Published coordinates'];
   const safe=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const rows=results.map(({row,permit:p,report:r,status})=>[row.number,row.sid,row.source,p?.municipality,p?.holder,row.category,row.purpose,p?.limit,year,r?.amount,statusLabels[status]]);
+  const rows=results.map(({row,permit:p,report:r,status})=>[row.number,row.sid,row.source,p?.municipality,p?.holder,row.category,row.purpose,p?.limit,year,r?.amount,statusLabels[status],
+    row===p?'Permit sources':'Annual source reports',p?.category,p?.purpose,p?.water,r?.category,r?.purpose,r?.water,p&&r?(classificationsDiffer(p,r)?'Yes':'No'):'',
+    p&&r?(locationLabels[r.locationCheck]??'Not checked'):'']);
   return [labels,...rows].map(r=>r.map(safe).join(',')).join('\r\n');
 }

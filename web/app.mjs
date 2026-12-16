@@ -1,4 +1,4 @@
-import {decodeRows,selectShards,search,statusLabels,litres,normal,csv} from './model.mjs';
+import {decodeRows,selectShards,search,statusLabels,litres,normal,csv,classificationsDiffer,locationLabels} from './model.mjs';
 const $=id=>document.getElementById(id), pretty=n=>new Intl.NumberFormat('en-CA').format(n);
 const params=new URLSearchParams(location.search), pageSize=15;
 const opt=(v,t)=>new Option(t,v);
@@ -28,6 +28,21 @@ function totals(result) {
   }
   return pair;
 }
+function classification(row) {
+  return [row.category,row.purpose,row.water].map(s=>s||'Unreported').join(' · ');
+}
+function locationNote(r){
+  return r && ['different','unavailable'].includes(r.locationCheck)?locationLabels[r.locationCheck]:'';
+}
+function showDifferences(panel,{permit:p,report:r}) {
+  if(locationNote(r))addParagraph(panel,r.locationCheck==='different'
+    ?'The published coordinates differ. Rounding, a correction or a different location could explain this. Check both workbooks before relying on the location.'
+    :'The two files do not provide enough coordinates to compare locations.');
+  if(!classificationsDiffer(p,r))return;
+  panel.append(el('strong','The source matches, but the two files classify it differently.'));
+  addParagraph(panel,'Permit register · '+classification(p));
+  addParagraph(panel,r.year+' annual report · '+classification(r));
+}
 function detail() {
   const panel=$('detail');panel.replaceChildren();
   const current=found[selected];
@@ -35,12 +50,14 @@ function detail() {
   const {row,permit:p,report:r,status,history}=current;
   panel.append(el('h3',row.source||'Source name unreported'),el('p','Permit '+row.number+' · Source '+(row.sid||'unreported')),totals(current));
   addParagraph(panel,statusLabels[status]+'.');
-  addParagraph(panel,[p?.holder,row.category,row.purpose,row.water,p?.municipality].filter(Boolean).join(' · '));
+  if(classificationsDiffer(p,r))addParagraph(panel,[p.holder,p.municipality].filter(Boolean).join(' · '));
+  else addParagraph(panel,[p?.holder,row.category,row.purpose,row.water,p?.municipality].filter(Boolean).join(' · '));
+  showDifferences(panel,current);
   if(p){
     addParagraph(panel,'Register dates: issued '+(p.issued||'unreported')+(p.renewed?', renewed '+p.renewed:'')+', expiry '+(p.expiry||'unreported')+(p.ended?', recorded end '+p.ended:'')+'.');
     addParagraph(panel,'Permitted days per year: '+litres(p.days)+'. Active flag at register extraction: '+(p.active||'unreported')+'.');
     if(history.length){const details=el('details'),term=el('summary','Annual reports matched to this permit source');details.append(term);
-      for(const yr of [...history].sort((a,b)=>b.year-a.year))addParagraph(details,yr.year+' · '+litres(yr.amount)+(typeof yr.amount==='number'?' litres':''));
+      for(const yr of [...history].sort((a,b)=>b.year-a.year))addParagraph(details,yr.year+' · '+litres(yr.amount)+(typeof yr.amount==='number'?' litres':'')+(classificationsDiffer(p,yr)?' · Annual classification differs from register · '+classification(yr):'')+(locationNote(yr)?' · '+locationNote(yr):''));
       panel.append(details);
     }
   } else addParagraph(panel,'This report has no verified register municipality or daily limit in this edition.');
@@ -49,7 +66,7 @@ function detail() {
   if(pinned){
     const reference=el('section');reference.append(el('h4','Comparison source · '+pinned.row.source),el('p','Permit '+pinned.row.number+' · Source '+pinned.row.sid));
     if(pinned===current)addParagraph(reference,'Choose another record to compare with this source.');
-    else reference.append(totals(pinned));
+    else {reference.append(totals(pinned));showDifferences(reference,pinned);}
     const clear=el('button','Clear comparison');clear.type='button';clear.onclick=()=>{pinned=null;detail();};reference.append(clear);panel.append(reference);
   }
 }
@@ -59,6 +76,8 @@ function table() {
   for(const [i,item] of found.slice(start,start+pageSize).entries()){
     const b=el('button',item.row.source||'Unnamed source','record');b.type='button';
     b.append(el('small',item.row.number+' · Source '+item.row.sid+' · '+(item.permit?.municipality||'Municipality unassigned')),el('small',item.row.purpose||'Purpose unreported'));
+    if(classificationsDiffer(item.permit,item.report))b.append(el('small','Classifications differ'));
+    if(locationNote(item.report))b.append(el('small',locationNote(item.report)));
     b.setAttribute('aria-pressed',String(selected===start+i));b.onclick=()=>{selected=start+i;table();detail();if(matchMedia('(max-width:750px)').matches)$('detail').scrollIntoView({block:'start'});};body.append(b);
   }
   $('prev').disabled=page===0;$('next').disabled=start+pageSize>=found.length;

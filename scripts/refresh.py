@@ -147,6 +147,29 @@ def resources(fetcher, config):
     return sorted(chosen,key=lambda row:row["year"] or 0)
 
 
+def grid_values(row):
+    # Compare published UTM numbers in memory only. Never serialize these values.
+    try:
+        triple=tuple(Decimal(text(v)) for v in (
+            row.get("UTMZone",row.get("UTM Zone")),row.get("Easting"),row.get("Northing")))
+    except InvalidOperation:
+        return None
+    return triple if all(v.is_finite() and v>0 for v in triple) else None
+
+
+def location_flags(items):
+    # A match already requires a unique permit and source within the reporting year.
+    flags={}
+    for p,reports in items:
+        if p is None:continue
+        for r in reports:
+            a,b=p.get("_grid"),r.get("_grid")
+            if a and b and a==b:continue
+            key=json.dumps([r["number"],r["sid"],r["year"]],ensure_ascii=False,separators=(",",":"))
+            flags[key]="different" if a and b else "unavailable"
+    return flags
+
+
 def records(raw, src):
     from openpyxl import load_workbook
     workbook=load_workbook(BytesIO(raw),read_only=True,data_only=True)
@@ -164,6 +187,7 @@ def records(raw, src):
             obj=dict(zip(headers,row))
             item=permit(obj) if is_permit else report(obj,src["year"])
             if not item["number"]:raise ValueError("Missing permit number")
+            item["_grid"]=grid_values(obj)
             output.append(item)
         if not output:raise ValueError("Empty workbook")
         return output
@@ -233,7 +257,8 @@ def refresh(root=ROOT,fetcher=fetch, now=None):
                 write(directory/filename,payload)
                 shards.append([filename,order(chunk[0])[0],order(chunk[-1])[0],len(chunk)])
             manifest={"permitFields":PERMIT_FIELDS,"reportFields":REPORT_FIELDS,"municipalities":places,"purposes":purposes,
-                      "years":sorted(counts,reverse=True),"matches":counts,"shards":shards}
+                      "years":sorted(counts,reverse=True),"matches":counts,"shards":shards,
+                      "locationFlags":location_flags(values)}
             write(directory/"catalogue.json.gz",manifest)
             if not (target/source_id).exists():directory.rename(target/source_id)
             entry={"id":source_id,"capturedAt":stamp,"sources":sources,"permitCount":len(permits),"annualCount":len(reports),"matches":counts}
