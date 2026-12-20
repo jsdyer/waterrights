@@ -51,3 +51,19 @@ python3 tests/browser_smoke.py
 ```
 
 The collector uses openpyxl to parse the official workbooks. The build, unit tests and browser do not require a source-network connection. The browser test uses Playwright Chromium; set `CHROMIUM_PATH` to use an installed browser. After checking the implementation and capture, commit to main. Pages tests and publishes new code, and a successful main-branch collector completion triggers another offline Pages build using the latest main. The worked comparison and sitemap are readable without JavaScript.
+
+## Exploring and comparing sources
+
+Use **Order by** to rank the current results by annual withdrawal or daily permit
+limit, or to browse source names alphabetically. Missing quantities follow numeric
+ones, including reported zeros. The search link and CSV keep the selected order.
+Use **Reset search** to restore the configured defaults within the current edition.
+
+Keep a source and step through the results with **Next source**. The chart shows
+full-year matches for the selected source (A) and the kept source (B), with
+permit numbers and source IDs beside the names. Each bar starts at zero and
+uses the largest numeric annual amount in the displayed series as its scale.
+The year links open Ontario’s annual workbooks. Only years in the selected
+edition appear. A missing match, an NR code and a recorded zero remain distinct.
+The chart never plots daily permit limits against annual totals. The kept
+source stays in this tab until you clear it, reset, change year or switch edition.

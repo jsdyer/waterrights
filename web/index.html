@@ -1,8 +1,52 @@
 <!doctype html><html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="{{DESCRIPTION}}"><title>Search Ontario water-taking permits and reported withdrawals · CoolCode</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.mjs"></script>{{VISIT_COUNTER}}</head>
 <body data-tool-id="{{TOOL_ID}}"><a class="skip" href="#filters">Skip to search</a><header><a class="brand" href="https://coolcode.ca/">CoolCode</a><nav><a href="#sources">Sources</a><a href="{{SOURCE_URL}}">GitHub</a></nav></header>
-<main><div class="hero"><h1>{{TITLE}}</h1><p class="intro">Look up an Ontario permit holder, water source or municipality. Compare the daily amount permitted with the annual withdrawal a holder reported for the same source.</p>{{COMMITMENTS}}</div>
-<section aria-labelledby="find"><h2 id="find">Find a water-taking record</h2>
-<form id="filters"><div class="grid"><label>Records<select id="view"><option value="permits">Permit sources</option><option value="reports">Annual source reports</option></select></label><label>Reporting year<select id="year"></select></label><label>Municipality in permit register<input list="places" id="municipality" placeholder="All Ontario municipalities" autocomplete="off"><datalist id="places"></datalist></label><label>Purpose category<select id="purpose"></select></label><label>Annual report match<select id="status-filter"><option value="">All match statuses</option><option value="matched">Full-year matches</option><option value="unmatched">No full-year match</option></select></label><label>Holder, source, purpose or permit number<input type="search" id="query" placeholder="e.g. Speed River" maxlength="200"></label></div><div class="actions"><button type="submit" id="search">Search records</button><button type="button" class="secondary" id="all">Search all Ontario</button></div></form>
-<p id="message" role="status">Loading the saved register…</p><noscript><p><a href="./ontario-permit-and-use/">Read the Ontario permit and water-use comparison without JavaScript</a>.</p></noscript>
-<div id="results" hidden><div class="heading"><h3 id="total"></h3><button id="download" type="button">Download matching rows</button></div><p id="period"></p><div class="result-layout"><section aria-label="Matching records"><div id="rows"></div><div class="pager"><button type="button" id="prev">Previous</button><span id="page"></span><button type="button" id="next">Next</button></div></section><aside id="detail" aria-label="Selected water source"></aside></div><p><a id="share">Link to this search</a></p></div></section>
+<main>
+<div class="hero">
+  <div class="title"><p class="overline">Ontario · Permit register</p><h1>{{TITLE}}</h1></div>
+  <p class="intro">Find a water source and compare reported withdrawals across years. Check its daily permit limit separately.</p>
+  {{COMMITMENTS}}
+</div>
+<section aria-labelledby="find" class="workspace">
+<form id="filters">
+  <div class="form-heading"><h2 id="find">Find a water-taking record</h2>
+    <button id="reset" type="button">Reset search</button>
+  </div>
+  <div class="grid">
+    <label>Municipality in permit register<input list="places" id="municipality" placeholder="All Ontario municipalities" autocomplete="off"><datalist id="places"></datalist></label>
+    <label>Holder, source, purpose or permit number<input type="search" id="query" placeholder="e.g. Speed River" maxlength="200"></label>
+    <label>Reporting year<select id="year"></select></label>
+    <label>Records<select id="view"><option value="permits">Permit sources</option><option value="reports">Annual source reports</option></select></label>
+    <label>Purpose category<select id="purpose"></select></label>
+    <label>Annual report match<select id="status-filter"><option value="">All match statuses</option><option value="matched">Full-year matches</option><option value="unmatched">No full-year match</option></select></label>
+  </div>
+  <div class="actions">
+    <button type="submit" id="search">Search records</button>
+    <button type="button" class="secondary" id="all">Search all Ontario</button>
+    <a href="#results" id="skip-results" hidden>View results ↓</a>
+  </div>
+</form>
+<p id="message" role="status">Loading the saved register…</p>
+<noscript><p><a href="./ontario-permit-and-use/">Read the Ontario permit and water-use comparison without JavaScript</a>.</p></noscript>
+<div id="results" hidden>
+  <div class="heading">
+    <h3 id="total"></h3><a id="share">Link to this search</a>
+    <button id="download" type="button">Download matching rows</button>
+  </div>
+  <p id="period"></p>
+  <div class="result-layout">
+    <section aria-label="Matching records" id="listing">
+      <label class="ordering">Order by
+        <select id="sort">
+          <option value="">Original order</option>
+          <option value="annual">Largest reported L/year</option>
+          <option value="daily">Largest limit in L/day</option>
+          <option value="name">Source name A–Z</option>
+        </select>
+      </label>
+      <div id="rows"></div>
+      <div class="pager"><button type="button" id="prev">Previous</button><span id="page"></span><button type="button" id="next">Next</button></div>
+    </section>
+    <aside id="detail" aria-label="Selected water source" tabindex="-1"></aside>
+  </div>
+</div></section>
 <section class="info" id="sources"><div><h2>How records match</h2><p>The permit number, numeric source ID and source name must agree and resolve uniquely. We also check the recorded start, renewal and end dates. A source covering only part of the year stays unmatched because its annual report has no day-by-day breakdown.</p><p>Litres per day and litres per reporting year measure different periods. Each row shows these units separately. Ontario’s annual-use files exclude e-Permits. An absent record leaves the amount unknown. A reported zero is displayed as zero.</p><!-- common-use-links --></div><div><h2>Ontario source files</h2><label>Retained edition<select id="edition"></select></label><p id="dates"></p><ul id="source-links"></ul><p><a href="https://data.ontario.ca/dataset/permit-to-take-water">Permit to Take Water</a> · <a href="https://data.ontario.ca/dataset/water-taking">Water Taking and glossary</a> · <a href="https://www.ontario.ca/page/open-government-licence-ontario">Open Government Licence – Ontario</a></p><p>British Columbia publishes a separate <a href="https://catalogue.data.gov.bc.ca/dataset/water-rights-licences-public">public water licence register</a>. The searchable dataset here covers Ontario. Searches use CoolCode’s saved data in your browser.</p></div></section></main><footer><a href="https://coolcode.ca/">CoolCode.ca</a>{{ISSUE_LINK}}</footer></body></html>

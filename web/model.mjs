@@ -60,3 +60,30 @@ export function csv(results,year) {
     p&&r?(locationLabels[r.locationCheck]??'Not checked'):'']);
   return [labels,...rows].map(r=>r.map(safe).join(',')).join('\r\n');
 }
+
+// Preserve workbook order for ties. Missing amounts sort after reported zeros.
+export function orderSources(rows, order) {
+  if (order==='name') {
+    const collator=new Intl.Collator('en-CA',{numeric:true,sensitivity:'base'});
+    return [...rows].sort((a,b)=>collator.compare(a.row.source,b.row.source));
+  }
+  if (!['annual','daily'].includes(order)) return rows;
+  const quantity=item=>order==='annual'?item.report?.amount:item.permit?.limit;
+  return [...rows].sort((a,b)=>{
+    const x=quantity(a),y=quantity(b);
+    if (!Number.isFinite(x)) return Number.isFinite(y)?1:0;
+    return Number.isFinite(y)?y-x:-1;
+  });
+}
+
+// Only paired, full-year records belong in a source's time series.
+export function annualSeries(sources, years) {
+  const rows=[...years].sort((a,b)=>a-b).map(year=>({
+    year,
+    reports:sources.map(item=>item.permit
+      ?item.history.find(report=>report.year===year && report.status==='matched')
+      :undefined)
+  }));
+  const amounts=rows.flatMap(row=>row.reports.map(report=>report?.amount)).filter(Number.isFinite);
+  return {rows,maximum:Math.max(0,...amounts)};
+}

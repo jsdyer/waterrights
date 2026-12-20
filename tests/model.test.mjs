@@ -50,3 +50,28 @@ test('coordinate notes stay with the same source and year and leave old editions
   assert.equal(decodeRows(catalogue,pairs)[0].reports[0].locationCheck,undefined);
   assert.ok(csv(search(checked,filter),2022).endsWith('"Coordinates differ"'));
 });
+
+test('withdrawals and daily limits rank independently, with zero before missing values',async()=>{
+  const {orderSources}=await import('../web/model.mjs');
+  const first={permit:{limit:60},report:{amount:0}};
+  const second={permit:{limit:20},report:{amount:360}};
+  const missing={permit:null,report:{amount:'NR'}};
+  const rows=[missing,first,second];
+  assert.deepEqual(orderSources(rows,'annual'),[second,first,missing]);
+  assert.deepEqual(orderSources(rows,'daily'),[first,second,missing]);
+  assert.deepEqual(orderSources(rows,''),[missing,first,second]);
+});
+
+test('year comparisons use a shared annual scale, keep gaps, and require a permit match',async()=>{
+  const {annualSeries}=await import('../web/model.mjs');
+  const report=(year,amount,status='matched')=>({year,amount,status});
+  const lake={permit:{limit:9999},history:[report(2019,0),report(2020,770),report(2022,890,'partial-year')]};
+  const well={permit:{limit:1400},history:[report(2022,'NR'),report(2019,870)]};
+  const orphan={permit:null,history:[report(2022,1200,'no-permit-source')]};
+  const {maximum,rows}=annualSeries([lake,well,orphan],[2022,2020,2019]);
+  assert.equal(maximum,870);
+  assert.deepEqual(rows.map(r=>r.year),[2019,2020,2022]);
+  assert.deepEqual(rows.map(r=>r.reports.map(item=>item?.amount)),[
+    [0,870,undefined],[770,undefined,undefined],[undefined,'NR',undefined]]);
+  assert.equal(annualSeries([orphan],[2022]).maximum,0);
+});
